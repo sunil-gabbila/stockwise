@@ -8,15 +8,15 @@ import java.util.List;
 
 public interface ItemService {
 
-    ItemResponse add(ItemRequest request);
+    ItemResponse add(String email, ItemRequest request);
 
-    List<ItemResponse> findAll();
+    List<ItemResponse> findAll(String email);
 
-    ItemResponse updateQuantity(Long id, int quantity);
+    ItemResponse updateQuantity(String email, Long id, int quantity);
 
-    ItemResponse updateQuantity(Long id, int quantity, String reason);
+    ItemResponse updateQuantity(String email, Long id, int quantity, String reason);
 
-    DashboardResponse getDashboard();
+    DashboardResponse getDashboard(String email);
 
-    List<StockMovementResponse> findMovements(Long id);
+    List<StockMovementResponse> findMovements(String email, Long id);
 }

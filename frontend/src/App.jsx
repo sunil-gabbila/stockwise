@@ -10,9 +10,11 @@ const navigation = [
 ]
 
 const emptyDashboard = { productCount: 0, lowStockCount: 0, movementsToday: 0, lowStockItems: [], recentMovements: [] }
+const pagesByPath = { '/overview': 'overview', '/products': 'products', '/inventory': 'inventory', '/sales': 'sales' }
 
 function App() {
-  const [activePage, setActivePage] = useState('overview')
+  const [session, setSession] = useState(() => JSON.parse(localStorage.getItem('stockwise-session') || 'null'))
+  const [activePage, setActivePage] = useState(() => pagesByPath[window.location.pathname] || 'overview')
   const [products, setProducts] = useState([])
   const [productsLoading, setProductsLoading] = useState(false)
   const [productsError, setProductsError] = useState('')
@@ -29,11 +31,24 @@ function App() {
   const [inventoryError, setInventoryError] = useState('')
   const [adjustments, setAdjustments] = useState({})
   const [movements, setMovements] = useState({})
+  const [sales, setSales] = useState([])
+  const [salesLoading, setSalesLoading] = useState(false)
+  const [salesError, setSalesError] = useState('')
+  const [saleItemId, setSaleItemId] = useState('')
+  const [saleQuantity, setSaleQuantity] = useState('1')
+  const [saleNote, setSaleNote] = useState('')
+  const [saleSaving, setSaleSaving] = useState(false)
   const currentPage = navigation.find((item) => item.id === activePage)
 
-  async function requestJson(url, options) {
-    const response = await fetch(url, options)
+  async function requestJson(url, options = {}) {
+    const response = await fetch(url, { ...options, headers: { ...(options.headers || {}), Authorization: `Bearer ${session?.accessToken}` } })
     const result = await response.json().catch(() => null)
+    if (response.status === 401) {
+      localStorage.removeItem('stockwise-session')
+      setSession(null)
+      window.history.replaceState({}, '', '/login')
+      throw new Error('Your session has ended. Please sign in again.')
+    }
     if (!response.ok) throw new Error(result?.message || 'The request could not be completed.')
     return result
   }
@@ -66,11 +81,42 @@ function App() {
     }
   }
 
+  async function loadSales() {
+    setSalesLoading(true)
+    try {
+      const result = await requestJson('/api/sales')
+      if (!Array.isArray(result)) throw new Error('The sales list response was not in the expected format.')
+      setSales(result)
+      setSalesError('')
+    } catch (error) {
+      setSalesError(error.message || 'Sales could not be loaded.')
+    } finally {
+      setSalesLoading(false)
+    }
+  }
+
   function navigateTo(page) {
     setActivePage(page)
-    if (page === 'products' || page === 'inventory') loadProducts()
+    window.history.pushState({}, '', `/${page}`)
+    if (page === 'products' || page === 'inventory' || page === 'sales') loadProducts()
+    if (page === 'sales') loadSales()
     if (page === 'overview') loadDashboard()
   }
+
+  function completeAuthentication(nextSession) {
+    localStorage.setItem('stockwise-session', JSON.stringify(nextSession))
+    setSession(nextSession)
+    setActivePage('overview')
+    window.history.replaceState({}, '', '/overview')
+  }
+
+  function logout() {
+    localStorage.removeItem('stockwise-session')
+    setSession(null)
+    window.history.replaceState({}, '', '/login')
+  }
+
+  if (!session) return <AuthScreen onAuthenticated={completeAuthentication} />
 
   function openProductForm() {
     setProductFormError('')
@@ -135,6 +181,30 @@ function App() {
     setAdjustments((current) => ({ ...current, [productId]: { amount: '', reason: '', ...current[productId], [field]: value } }))
   }
 
+  async function recordSale(event) {
+    event.preventDefault()
+    const itemId = Number(saleItemId)
+    const quantity = Number(saleQuantity)
+    if (!Number.isInteger(itemId) || itemId <= 0) return setSalesError('Choose a product to sell.')
+    if (!Number.isInteger(quantity) || quantity <= 0) return setSalesError('Sale quantity must be a whole number of at least one.')
+    const product = products.find((item) => item.id === itemId)
+    if (product && quantity > product.quantity) return setSalesError(`Only ${product.quantity} ${product.name} available in stock.`)
+    setSaleSaving(true)
+    setSalesError('')
+    try {
+      const sale = await requestJson('/api/sales', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId, quantity, note: saleNote.trim() }) })
+      setSales((current) => [sale, ...current])
+      setProducts((current) => current.map((item) => item.id === itemId ? { ...item, quantity: item.quantity - quantity } : item))
+      setSaleItemId(''); setSaleQuantity('1'); setSaleNote('')
+      setProductNotice(`${quantity} ${sale.itemName} recorded as sold.`)
+      loadDashboard()
+    } catch (error) {
+      setSalesError(error.message || 'Sale could not be recorded.')
+    } finally {
+      setSaleSaving(false)
+    }
+  }
+
   const metrics = [
     { label: 'Products in catalog', value: dashboard.productCount, note: 'Products saved in your catalog', tone: 'blue' },
     { label: 'Items low in stock', value: dashboard.lowStockCount, note: 'At or below their reorder level', tone: 'amber' },
@@ -149,7 +219,7 @@ function App() {
       <div className="sidebar-bottom"><div className="store-avatar" aria-hidden="true">KS</div><div className="store-copy"><strong>My store</strong><span>Workspace setup</span></div><span className="more-icon" aria-hidden="true">···</span></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumb"><span>Workspace</span><span className="crumb-divider">/</span><strong>{currentPage.label}</strong></div><div className="topbar-right"><span className="connection-status"><span className="status-dot" /> Local workspace</span><button className="profile-button" type="button" aria-label="Account menu">S</button></div></header>
+      <header className="topbar"><div className="breadcrumb"><span>Workspace</span><span className="crumb-divider">/</span><strong>{currentPage.label}</strong></div><div className="topbar-right"><span className="connection-status"><span className="status-dot" /> {session.email}</span><button className="profile-button" type="button" aria-label="Log out" onClick={logout}>↪</button></div></header>
       {activePage === 'overview' && <section className="page-content" aria-labelledby="page-title">
         <div className="page-heading"><div><p className="eyebrow">YOUR STORE, AT A GLANCE</p><h1 id="page-title">Inventory overview</h1><p className="page-description">A clear view of your products, stock, and daily activity.</p></div><div className="heading-actions"><button className="button button-secondary" type="button" onClick={() => navigateTo('inventory')}>↕ Adjust stock</button><button className="button button-primary" type="button" onClick={openProductForm}>＋ Add product</button></div></div>
         {dashboardError && <p className="form-error" role="alert">Couldn’t load dashboard: {dashboardError}</p>}
@@ -166,9 +236,29 @@ function App() {
         <Catalog products={products} loading={productsLoading} error={productsError} refresh={loadProducts} add={openProductForm} />
       </section>}
       {activePage === 'inventory' && <section className="page-content products-page" aria-labelledby="page-title"><div className="page-heading"><div><p className="eyebrow">STOCK CONTROL</p><h1 id="page-title">Inventory</h1><p className="page-description">Record a stock adjustment and keep a clear activity history.</p></div></div>{productNotice && <p className="product-notice" role="status">{productNotice}</p>}{inventoryError && <p className="form-error" role="alert">{inventoryError}</p>}<Inventory products={products} loading={productsLoading} error={productsError} adjustments={adjustments} movements={movements} updateAdjustment={updateAdjustment} saveAdjustment={saveAdjustment} loadMovements={loadMovements} add={openProductForm} /></section>}
-      {!['overview', 'products', 'inventory'].includes(activePage) && <section className="page-content placeholder-page" aria-labelledby="page-title"><p className="eyebrow">STOCKWISE WORKSPACE</p><h1 id="page-title">{currentPage.label}</h1><div className="placeholder-card"><span className="placeholder-symbol" aria-hidden="true">{currentPage.icon}</span><h2>{currentPage.label} is being set up</h2><p>This area will connect to your inventory data as we build the next project features.</p><button className="button button-secondary" type="button" onClick={() => navigateTo('overview')}>Back to overview</button></div></section>}
+      {activePage === 'sales' && <section className="page-content products-page" aria-labelledby="page-title"><div className="page-heading"><div><p className="eyebrow">CHECKOUT</p><h1 id="page-title">Sales</h1><p className="page-description">Record product sales and automatically keep inventory up to date.</p></div><div className="heading-actions"><button className="button button-secondary" type="button" onClick={() => { loadProducts(); loadSales() }} disabled={salesLoading}>↻ Refresh</button></div></div>{productNotice && <p className="product-notice" role="status">{productNotice}</p>}<section className="panel product-form-panel" aria-labelledby="record-sale-title"><div className="panel-heading"><div><h2 id="record-sale-title">Record a sale</h2><p>Stock is reduced as soon as the sale is saved.</p></div></div><form className="product-form" onSubmit={recordSale}><div className="product-form-grid"><label className="form-field" htmlFor="sale-product"><span>Product <span className="required-mark">*</span></span><select id="sale-product" value={saleItemId} onChange={(event) => setSaleItemId(event.target.value)} required><option value="">Choose a product</option>{products.map((product) => <option key={product.id} value={product.id} disabled={product.quantity === 0}>{product.name} — {product.quantity} in stock</option>)}</select></label><label className="form-field" htmlFor="sale-quantity"><span>Quantity <span className="required-mark">*</span></span><input id="sale-quantity" type="number" min="1" step="1" value={saleQuantity} onChange={(event) => setSaleQuantity(event.target.value)} required /></label><label className="form-field" htmlFor="sale-note"><span>Note <span className="optional-label">Optional</span></span><input id="sale-note" maxLength="120" placeholder="Walk-in customer" value={saleNote} onChange={(event) => setSaleNote(event.target.value)} /></label></div>{salesError && <p className="form-error" role="alert">{salesError}</p>}<div className="form-actions"><button className="button button-primary" type="submit" disabled={saleSaving || productsLoading || products.length === 0}>{saleSaving ? 'Recording…' : 'Record sale'}</button></div></form></section><SalesList sales={sales} loading={salesLoading} error={salesError} refresh={loadSales} /></section>}
+      {!['overview', 'products', 'inventory', 'sales'].includes(activePage) && <section className="page-content placeholder-page" aria-labelledby="page-title"><p className="eyebrow">STOCKWISE WORKSPACE</p><h1 id="page-title">{currentPage.label}</h1><div className="placeholder-card"><span className="placeholder-symbol" aria-hidden="true">{currentPage.icon}</span><h2>{currentPage.label} is being set up</h2><p>This area will connect to your inventory data as we build the next project features.</p><button className="button button-secondary" type="button" onClick={() => navigateTo('overview')}>Back to overview</button></div></section>}
     </main>
   </div>
+}
+
+function AuthScreen({ onAuthenticated }) {
+  const registering = window.location.pathname === '/register'
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  function switchMode() { window.history.pushState({}, '', registering ? '/login' : '/register'); window.location.reload() }
+  async function submit(event) {
+    event.preventDefault(); setSaving(true); setError('')
+    try {
+      const response = await fetch(`/api/auth/${registering ? 'register' : 'login'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(result?.message || 'Authentication could not be completed.')
+      onAuthenticated(result)
+    } catch (caught) { setError(caught.message) } finally { setSaving(false) }
+  }
+  return <main className="app-shell"><section className="page-content products-page" aria-labelledby="auth-title"><div className="page-heading"><div><p className="eyebrow">STOCKWISE</p><h1 id="auth-title">{registering ? 'Create your workspace' : 'Welcome back'}</h1><p className="page-description">{registering ? 'Create an account to keep your inventory private.' : 'Sign in to manage your inventory.'}</p></div></div><section className="panel product-form-panel"><form className="product-form" onSubmit={submit}><div className="product-form-grid"><label className="form-field"><span>Email</span><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label className="form-field"><span>Password</span><input type="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength="8" value={password} onChange={(event) => setPassword(event.target.value)} required /></label></div>{error && <p className="form-error" role="alert">{error}</p>}<div className="form-actions"><button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}</button><button className="text-button" type="button" onClick={switchMode}>{registering ? 'Already have an account? Sign in' : 'Need an account? Register'}</button></div></form></section></section></main>
 }
 
 function Catalog({ products, loading, error, refresh, add }) {
@@ -180,6 +270,10 @@ function Inventory({ products, loading, error, adjustments, movements, updateAdj
   if (error) return <div className="products-message products-error" role="alert">{error}</div>
   if (products.length === 0) return <div className="empty-state"><strong>No products to track yet</strong><span>Add products first, then manage their stock here.</span><button className="button button-primary" type="button" onClick={add}>Add product</button></div>
   return <section className="panel product-list-panel"><div className="product-table-wrap"><table className="product-table inventory-table"><thead><tr><th>Product</th><th>In stock</th><th>Adjustment</th><th>Note</th><th>Save</th><th>History</th></tr></thead><tbody>{products.map((product) => <ProductInventoryRow key={product.id} product={product} adjustment={adjustments[product.id]} history={movements[product.id]} updateAdjustment={updateAdjustment} saveAdjustment={saveAdjustment} loadMovements={loadMovements} />)}</tbody></table></div></section>
+}
+
+function SalesList({ sales, loading, error, refresh }) {
+  return <section className="panel product-list-panel" aria-labelledby="recent-sales-title" aria-busy={loading}><div className="panel-heading"><div><h2 id="recent-sales-title">Recent sales</h2><p>Latest 20 sales in this workspace</p></div></div>{loading ? <div className="products-message" role="status">Loading sales…</div> : error ? <div className="products-message products-error" role="alert"><strong>Couldn’t load sales</strong><span>{error}</span><button className="text-button" type="button" onClick={refresh}>Try again →</button></div> : sales.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true">⌁</span><strong>No sales recorded yet</strong><span>Record your first sale to keep inventory current.</span></div> : <div className="product-table-wrap"><table className="product-table"><thead><tr><th>Product</th><th>Quantity sold</th><th>Note</th><th>Recorded</th></tr></thead><tbody>{sales.map((sale) => <tr key={sale.id}><td className="product-name-cell">{sale.itemName}</td><td>{sale.quantity}</td><td>{sale.note}</td><td>{new Date(sale.createdAt).toLocaleString()}</td></tr>)}</tbody></table></div>}</section>
 }
 
 function ProductInventoryRow({ product, adjustment, history, updateAdjustment, saveAdjustment, loadMovements }) {

@@ -6,7 +6,7 @@ StockWise is a small-shop inventory and sales app. The backend is Java with Spri
 
 - The backend supports listing and creating catalog items, input validation, duplicate-name errors, reorder levels, stock quantity updates, and stock-movement history.
 - The frontend has a responsive StockWise workspace, a live product catalog, a dashboard with low-stock alerts and recent activity, and an inventory page for recorded stock adjustments.
-- Sales and sign-in are planned for later feature increments.
+- The frontend supports sign-in, catalog management, stock adjustments, and recording sales that automatically reduce inventory.
 
 ## Technology stack
 
@@ -57,6 +57,27 @@ npm run dev
 ```
 
 Open the Vite URL shown in the terminal, usually `http://localhost:5173`. The frontend proxies `/api` requests to the Spring Boot API at `http://localhost:9090`.
+
+Set a long random JWT signing secret before starting the backend:
+
+```powershell
+$env:JWT_SECRET = 'replace-with-a-long-random-local-development-secret'
+```
+
+## Sign in and API testing
+
+Open `http://localhost:5173/register` to create an account, then use `http://localhost:5173/login` to sign in. Authenticated workspace URLs are `/overview`, `/products`, and `/inventory`.
+
+For Postman, create `baseUrl` (`http://localhost:9090`) and `token` variables. Register or sign in first:
+
+```http
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{"email":"owner@example.com","password":"StrongPass123!"}
+```
+
+Copy the response `accessToken` into `token`, then add `Authorization: Bearer {{token}}` to inventory requests. The protected endpoints are `GET/POST /api/items`, `PUT /api/items/{id}/quantity`, `GET /api/items/{id}/movements`, `GET/POST /api/sales`, and `GET /api/dashboard`. Each account sees only its own inventory and sales.
 
 ## Run checks
 

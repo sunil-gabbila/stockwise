@@ -621,7 +621,8 @@ h1 {
 }
 
 .form-field input,
-.form-field textarea {
+.form-field textarea,
+.form-field select {
   width: 100%;
   min-height: 39px;
   padding: 10px 11px;
@@ -647,7 +648,8 @@ h1 {
 }
 
 .form-field input:focus,
-.form-field textarea:focus {
+.form-field textarea:focus,
+.form-field select:focus {
   border-color: #75a18e;
   box-shadow: 0 0 0 3px rgb(117 161 142 / 14%);
 }

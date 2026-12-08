@@ -9,10 +9,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long> {
 
     @EntityGraph(attributePaths = "item")
-    List<StockMovement> findTop10ByOrderByCreatedAtDesc();
+    List<StockMovement> findTop10ByItemOwnerIdOrderByCreatedAtDesc(Long ownerId);
 
     @EntityGraph(attributePaths = "item")
-    List<StockMovement> findByItemIdOrderByCreatedAtDesc(Long itemId);
+    List<StockMovement> findByItemIdAndItemOwnerIdOrderByCreatedAtDesc(Long itemId, Long ownerId);
 
-    long countByCreatedAtGreaterThanEqual(Instant startOfDay);
+    long countByItemOwnerIdAndCreatedAtGreaterThanEqual(Long ownerId, Instant startOfDay);
 }

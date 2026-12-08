@@ -4,6 +4,8 @@ import App from './App.jsx'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  localStorage.clear()
+  window.history.replaceState({}, '', '/overview')
 })
 
 describe('StockWise app shell', () => {
@@ -17,6 +19,7 @@ describe('StockWise app shell', () => {
   }
 
   it('shows the inventory overview and primary navigation', () => {
+    localStorage.setItem('stockwise-session', JSON.stringify({ accessToken: 'test-token', email: 'owner@example.com' }))
     stubApi()
     render(<App />)
 
@@ -26,6 +29,7 @@ describe('StockWise app shell', () => {
   })
 
   it('opens the product catalog from the navigation', async () => {
+    localStorage.setItem('stockwise-session', JSON.stringify({ accessToken: 'test-token', email: 'owner@example.com' }))
     stubApi()
     render(<App />)
 
@@ -37,11 +41,30 @@ describe('StockWise app shell', () => {
     expect(await screen.findByText('Your catalog is empty')).toBeInTheDocument()
   })
 
+  it('opens sales and loads the sales workspace', async () => {
+    localStorage.setItem('stockwise-session', JSON.stringify({ accessToken: 'test-token', email: 'owner@example.com' }))
+    stubApi()
+    render(<App />)
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Sales' }))
+
+    expect(screen.getByRole('heading', { name: 'Sales' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Recent sales' })).toBeInTheDocument()
+  })
+
   it('shows live dashboard metrics returned by the API', async () => {
+    localStorage.setItem('stockwise-session', JSON.stringify({ accessToken: 'test-token', email: 'owner@example.com' }))
     stubApi()
     render(<App />)
 
     expect(await screen.findByText('At or below their reorder level')).toBeInTheDocument()
     expect(screen.getByText('3', { selector: '.metric-value' })).toBeInTheDocument()
+  })
+
+  it('shows login before authentication', () => {
+    localStorage.clear()
+    window.history.replaceState({}, '', '/login')
+    render(<App />)
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
   })
 })
