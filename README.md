@@ -6,7 +6,7 @@ StockWise is a small-shop inventory and sales app. The backend is Java with Spri
 
 - The backend supports listing and creating catalog items, input validation, duplicate-name errors, reorder levels, stock quantity updates, and stock-movement history.
 - The frontend has a responsive StockWise workspace, a live product catalog, a dashboard with low-stock alerts and recent activity, and an inventory page for recorded stock adjustments.
-- The frontend supports sign-in, catalog management, stock adjustments, and recording sales that automatically reduce inventory.
+- The frontend supports sign-in, catalog management, stock adjustments, sales that automatically reduce inventory, and sales reports.
 
 ## Technology stack
 
@@ -66,7 +66,7 @@ $env:JWT_SECRET = 'replace-with-a-long-random-local-development-secret'
 
 ## Sign in and API testing
 
-Open `http://localhost:5173/register` to create an account, then use `http://localhost:5173/login` to sign in. Authenticated workspace URLs are `/overview`, `/products`, and `/inventory`.
+Open `http://localhost:5173/register` to create an account, then use `http://localhost:5173/login` to sign in. Authenticated workspace URLs are `/overview`, `/products`, `/inventory`, `/sales`, and `/reports`.
 
 For Postman, create `baseUrl` (`http://localhost:9090`) and `token` variables. Register or sign in first:
 
@@ -77,7 +77,7 @@ Content-Type: application/json
 {"email":"owner@example.com","password":"StrongPass123!"}
 ```
 
-Copy the response `accessToken` into `token`, then add `Authorization: Bearer {{token}}` to inventory requests. The protected endpoints are `GET/POST /api/items`, `PUT /api/items/{id}/quantity`, `GET /api/items/{id}/movements`, `GET/POST /api/sales`, and `GET /api/dashboard`. Each account sees only its own inventory and sales.
+Copy the response `accessToken` into `token`, then add `Authorization: Bearer {{token}}` to inventory requests. The protected endpoints are `GET/POST /api/items`, `PUT /api/items/{id}/quantity`, `GET /api/items/{id}/movements`, `GET/POST /api/sales`, `GET /api/reports/sales`, and `GET /api/dashboard`. Each account sees only its own inventory, sales, and reports.
 
 ## Run checks
 

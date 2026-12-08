@@ -14,7 +14,9 @@ describe('StockWise app shell', () => {
       ok: true,
       json: async () => url === '/api/dashboard'
         ? { productCount: 2, lowStockCount: 1, movementsToday: 3, lowStockItems: [], recentMovements: [] }
-        : [],
+        : url === '/api/reports/sales'
+          ? { salesToday: 1, unitsSoldToday: 2, totalSales: 1, totalUnitsSold: 2, topProducts: [] }
+          : [],
     })))
   }
 
@@ -50,6 +52,17 @@ describe('StockWise app shell', () => {
 
     expect(screen.getByRole('heading', { name: 'Sales' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Recent sales' })).toBeInTheDocument()
+  })
+
+  it('opens reports and loads sales insights', async () => {
+    localStorage.setItem('stockwise-session', JSON.stringify({ accessToken: 'test-token', email: 'owner@example.com' }))
+    stubApi()
+    render(<App />)
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Reports' }))
+
+    expect(screen.getByRole('heading', { name: 'Reports' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Top products' })).toBeInTheDocument()
   })
 
   it('shows live dashboard metrics returned by the API', async () => {

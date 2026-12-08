@@ -9,4 +9,7 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
 
     @EntityGraph(attributePaths = "item")
     List<Sale> findTop20ByItemOwnerIdOrderByCreatedAtDesc(Long ownerId);
+
+    @EntityGraph(attributePaths = "item")
+    List<Sale> findByItemOwnerIdOrderByCreatedAtDesc(Long ownerId);
 }

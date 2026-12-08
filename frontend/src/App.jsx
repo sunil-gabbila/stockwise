@@ -10,7 +10,8 @@ const navigation = [
 ]
 
 const emptyDashboard = { productCount: 0, lowStockCount: 0, movementsToday: 0, lowStockItems: [], recentMovements: [] }
-const pagesByPath = { '/overview': 'overview', '/products': 'products', '/inventory': 'inventory', '/sales': 'sales' }
+const emptySalesReport = { salesToday: 0, unitsSoldToday: 0, totalSales: 0, totalUnitsSold: 0, topProducts: [] }
+const pagesByPath = { '/overview': 'overview', '/products': 'products', '/inventory': 'inventory', '/sales': 'sales', '/reports': 'reports' }
 
 function App() {
   const [session, setSession] = useState(() => JSON.parse(localStorage.getItem('stockwise-session') || 'null'))
@@ -38,6 +39,9 @@ function App() {
   const [saleQuantity, setSaleQuantity] = useState('1')
   const [saleNote, setSaleNote] = useState('')
   const [saleSaving, setSaleSaving] = useState(false)
+  const [salesReport, setSalesReport] = useState(emptySalesReport)
+  const [reportLoading, setReportLoading] = useState(false)
+  const [reportError, setReportError] = useState('')
   const currentPage = navigation.find((item) => item.id === activePage)
 
   async function requestJson(url, options = {}) {
@@ -95,11 +99,26 @@ function App() {
     }
   }
 
+  async function loadSalesReport() {
+    setReportLoading(true)
+    try {
+      const result = await requestJson('/api/reports/sales')
+      if (!result || typeof result !== 'object' || !Array.isArray(result.topProducts)) throw new Error('The sales report response was not in the expected format.')
+      setSalesReport(result)
+      setReportError('')
+    } catch (error) {
+      setReportError(error.message || 'Reports could not be loaded.')
+    } finally {
+      setReportLoading(false)
+    }
+  }
+
   function navigateTo(page) {
     setActivePage(page)
     window.history.pushState({}, '', `/${page}`)
     if (page === 'products' || page === 'inventory' || page === 'sales') loadProducts()
     if (page === 'sales') loadSales()
+    if (page === 'reports') loadSalesReport()
     if (page === 'overview') loadDashboard()
   }
 
@@ -237,7 +256,8 @@ function App() {
       </section>}
       {activePage === 'inventory' && <section className="page-content products-page" aria-labelledby="page-title"><div className="page-heading"><div><p className="eyebrow">STOCK CONTROL</p><h1 id="page-title">Inventory</h1><p className="page-description">Record a stock adjustment and keep a clear activity history.</p></div></div>{productNotice && <p className="product-notice" role="status">{productNotice}</p>}{inventoryError && <p className="form-error" role="alert">{inventoryError}</p>}<Inventory products={products} loading={productsLoading} error={productsError} adjustments={adjustments} movements={movements} updateAdjustment={updateAdjustment} saveAdjustment={saveAdjustment} loadMovements={loadMovements} add={openProductForm} /></section>}
       {activePage === 'sales' && <section className="page-content products-page" aria-labelledby="page-title"><div className="page-heading"><div><p className="eyebrow">CHECKOUT</p><h1 id="page-title">Sales</h1><p className="page-description">Record product sales and automatically keep inventory up to date.</p></div><div className="heading-actions"><button className="button button-secondary" type="button" onClick={() => { loadProducts(); loadSales() }} disabled={salesLoading}>↻ Refresh</button></div></div>{productNotice && <p className="product-notice" role="status">{productNotice}</p>}<section className="panel product-form-panel" aria-labelledby="record-sale-title"><div className="panel-heading"><div><h2 id="record-sale-title">Record a sale</h2><p>Stock is reduced as soon as the sale is saved.</p></div></div><form className="product-form" onSubmit={recordSale}><div className="product-form-grid"><label className="form-field" htmlFor="sale-product"><span>Product <span className="required-mark">*</span></span><select id="sale-product" value={saleItemId} onChange={(event) => setSaleItemId(event.target.value)} required><option value="">Choose a product</option>{products.map((product) => <option key={product.id} value={product.id} disabled={product.quantity === 0}>{product.name} — {product.quantity} in stock</option>)}</select></label><label className="form-field" htmlFor="sale-quantity"><span>Quantity <span className="required-mark">*</span></span><input id="sale-quantity" type="number" min="1" step="1" value={saleQuantity} onChange={(event) => setSaleQuantity(event.target.value)} required /></label><label className="form-field" htmlFor="sale-note"><span>Note <span className="optional-label">Optional</span></span><input id="sale-note" maxLength="120" placeholder="Walk-in customer" value={saleNote} onChange={(event) => setSaleNote(event.target.value)} /></label></div>{salesError && <p className="form-error" role="alert">{salesError}</p>}<div className="form-actions"><button className="button button-primary" type="submit" disabled={saleSaving || productsLoading || products.length === 0}>{saleSaving ? 'Recording…' : 'Record sale'}</button></div></form></section><SalesList sales={sales} loading={salesLoading} error={salesError} refresh={loadSales} /></section>}
-      {!['overview', 'products', 'inventory', 'sales'].includes(activePage) && <section className="page-content placeholder-page" aria-labelledby="page-title"><p className="eyebrow">STOCKWISE WORKSPACE</p><h1 id="page-title">{currentPage.label}</h1><div className="placeholder-card"><span className="placeholder-symbol" aria-hidden="true">{currentPage.icon}</span><h2>{currentPage.label} is being set up</h2><p>This area will connect to your inventory data as we build the next project features.</p><button className="button button-secondary" type="button" onClick={() => navigateTo('overview')}>Back to overview</button></div></section>}
+      {activePage === 'reports' && <section className="page-content products-page" aria-labelledby="page-title"><div className="page-heading"><div><p className="eyebrow">SALES INSIGHTS</p><h1 id="page-title">Reports</h1><p className="page-description">See how sales are moving through your store.</p></div><div className="heading-actions"><button className="button button-secondary" type="button" onClick={loadSalesReport} disabled={reportLoading}>↻ Refresh</button></div></div>{reportError && <p className="form-error" role="alert">Couldn’t load reports: {reportError}</p>}<Reports report={salesReport} loading={reportLoading} /></section>}
+      {!['overview', 'products', 'inventory', 'sales', 'reports'].includes(activePage) && <section className="page-content placeholder-page" aria-labelledby="page-title"><p className="eyebrow">STOCKWISE WORKSPACE</p><h1 id="page-title">{currentPage.label}</h1><div className="placeholder-card"><span className="placeholder-symbol" aria-hidden="true">{currentPage.icon}</span><h2>{currentPage.label} is being set up</h2><p>This area will connect to your inventory data as we build the next project features.</p><button className="button button-secondary" type="button" onClick={() => navigateTo('overview')}>Back to overview</button></div></section>}
     </main>
   </div>
 }
@@ -274,6 +294,16 @@ function Inventory({ products, loading, error, adjustments, movements, updateAdj
 
 function SalesList({ sales, loading, error, refresh }) {
   return <section className="panel product-list-panel" aria-labelledby="recent-sales-title" aria-busy={loading}><div className="panel-heading"><div><h2 id="recent-sales-title">Recent sales</h2><p>Latest 20 sales in this workspace</p></div></div>{loading ? <div className="products-message" role="status">Loading sales…</div> : error ? <div className="products-message products-error" role="alert"><strong>Couldn’t load sales</strong><span>{error}</span><button className="text-button" type="button" onClick={refresh}>Try again →</button></div> : sales.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true">⌁</span><strong>No sales recorded yet</strong><span>Record your first sale to keep inventory current.</span></div> : <div className="product-table-wrap"><table className="product-table"><thead><tr><th>Product</th><th>Quantity sold</th><th>Note</th><th>Recorded</th></tr></thead><tbody>{sales.map((sale) => <tr key={sale.id}><td className="product-name-cell">{sale.itemName}</td><td>{sale.quantity}</td><td>{sale.note}</td><td>{new Date(sale.createdAt).toLocaleString()}</td></tr>)}</tbody></table></div>}</section>
+}
+
+function Reports({ report, loading }) {
+  const metrics = [
+    { label: 'Sales today', value: report.salesToday, note: 'Transactions recorded today', tone: 'blue' },
+    { label: 'Units sold today', value: report.unitsSoldToday, note: 'Products sold since midnight', tone: 'green' },
+    { label: 'Total units sold', value: report.totalUnitsSold, note: `${report.totalSales} sales recorded overall`, tone: 'amber' },
+  ]
+  if (loading) return <div className="products-message" role="status">Loading sales insights…</div>
+  return <><div className="metrics-grid">{metrics.map((metric) => <article className="metric-card" key={metric.label}><div className="metric-topline"><span>{metric.label}</span><span className={`metric-marker ${metric.tone}`} /></div><strong className="metric-value">{metric.value}</strong><span className="metric-note">{metric.note}</span></article>)}</div><section className="panel product-list-panel" aria-labelledby="top-products-title"><div className="panel-heading"><div><h2 id="top-products-title">Top products</h2><p>Best sellers by units sold</p></div></div>{report.topProducts.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true">▤</span><strong>No sales data yet</strong><span>Record sales to see your best-selling products.</span></div> : <div className="product-table-wrap"><table className="product-table"><thead><tr><th>Product</th><th>Units sold</th></tr></thead><tbody>{report.topProducts.map((product) => <tr key={product.itemId}><td className="product-name-cell">{product.itemName}</td><td>{product.unitsSold}</td></tr>)}</tbody></table></div>}</section></>
 }
 
 function ProductInventoryRow({ product, adjustment, history, updateAdjustment, saveAdjustment, loadMovements }) {
