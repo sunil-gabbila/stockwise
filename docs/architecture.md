@@ -2,13 +2,13 @@
 
 ## Scope
 
-This project is a Java Spring Boot REST API. It currently provides an item creation endpoint backed by MySQL.
+This project is a Java Spring Boot REST API backed by MySQL. It manages catalog items, reorder levels, and a stock-movement audit trail for the React frontend.
 
 ## Technology flow
 
 ```mermaid
 flowchart LR
-  Client[HTTP client] -->|JSON over HTTP| Controller[Spring MVC controller]
+  Client[React UI or HTTP client] -->|JSON over HTTP| Controller[Spring MVC controller]
   Controller --> Service[Item service]
   Service --> Repository[Spring Data JPA repository]
   Repository -->|JPA / Hibernate| Database[(MySQL)]
@@ -16,19 +16,20 @@ flowchart LR
 
 ## Responsibilities
 
-- **Controller:** exposes `POST /api/items`, validates the request, and returns the HTTP response.
-- **Service:** checks whether an item name already exists, saves valid items, and maps them to response DTOs.
-- **Repository:** uses Spring Data JPA to query and save `Item` records.
+- **Controller:** exposes catalog, dashboard, quantity-update, and movement-history endpoints; validates requests and returns HTTP responses.
+- **Service:** lists items in name order, rejects duplicate names without case sensitivity, saves valid items, calculates low-stock data, updates stock quantities, and records stock movements.
+- **Repository:** uses Spring Data JPA to query and save `Item` and `StockMovement` records.
 - **MySQL:** stores item data beyond the lifetime of the application process.
 - **DTOs:** define the JSON request and response shapes independently of the persistence entity.
 
-## Create item flow
+## Catalog flows
 
-1. The client sends an item name and optional description as JSON.
-2. Jakarta Bean Validation rejects a blank name.
-3. The service checks for an existing name, ignoring case and surrounding spaces.
-4. If the name exists, the API returns `409 Conflict` with code `ITEM_ALREADY_EXISTS` and a readable message.
-5. Otherwise, Spring Data JPA saves the item in MySQL and the API returns `201 Created`.
+The product page loads the catalog with `GET /api/items`. To create an item, the client sends a name, optional description, starting quantity, and reorder level as JSON to `POST /api/items`. Inventory stock is set with `PUT /api/items/{id}/quantity` and a non-negative whole number; changed quantities create a timestamped movement record. The overview page loads `GET /api/dashboard` for live metrics, low-stock products, and recent activity.
+
+1. Jakarta Bean Validation rejects a blank name.
+2. The service checks for an existing name.
+3. If the name exists, the API returns `409 Conflict` with code `ITEM_ALREADY_EXISTS` and a readable message.
+4. Otherwise, Spring Data JPA saves the item in MySQL and the API returns `201 Created`.
 
 ## Configuration
 

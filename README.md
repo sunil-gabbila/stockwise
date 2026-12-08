@@ -1,21 +1,27 @@
-# Kodnest Spring Boot API
+# StockWise Inventory Manager
 
-A Java backend REST API built with Spring Boot and Maven. It currently supports creating items, validating requests, and returning a conflict response when an item name already exists.
+StockWise is a small-shop inventory and sales app. The backend is Java with Spring Boot, Maven, and MySQL. The frontend is React with JavaScript and Vite. Node.js and npm run the frontend development and build tools; the API remains on Java.
+
+## Current project status
+
+- The backend supports listing and creating catalog items, input validation, duplicate-name errors, reorder levels, stock quantity updates, and stock-movement history.
+- The frontend has a responsive StockWise workspace, a live product catalog, a dashboard with low-stock alerts and recent activity, and an inventory page for recorded stock adjustments.
+- The frontend supports sign-in, catalog management, stock adjustments, and recording sales that automatically reduce inventory.
 
 ## Technology stack
 
-- Java 17
-- Spring Boot 4.1.2 and Spring MVC
-- Spring Data JPA with Hibernate
-- MySQL
+- Java 17, Spring Boot, Spring MVC, Maven
+- Spring Data JPA / Hibernate and MySQL
 - Jakarta Bean Validation
-- Maven
+- React with JavaScript, Vite, Node.js, and npm
+- JUnit / Spring Boot Test, Vitest, and React Testing Library
 
-## Prerequisites
+## Requirements
 
 - JDK 17 or later
 - Maven 3.6.3 or later
-- A running MySQL server
+- MySQL Server
+- Node.js and npm
 
 ## Configure MySQL
 
@@ -25,9 +31,7 @@ Create the development database once:
 CREATE DATABASE kodnest;
 ```
 
-The default connection uses `localhost:3306`, database `kodnest`, and username `root`. Set environment variables if your local MySQL credentials or URL differ.
-
-PowerShell example:
+The default connection uses `localhost:3306`, database `kodnest`, and username `root`. In PowerShell, set environment variables if your MySQL URL or credentials differ:
 
 ```powershell
 $env:DB_URL = 'jdbc:mysql://localhost:3306/kodnest'
@@ -35,29 +39,86 @@ $env:DB_USERNAME = 'root'
 $env:DB_PASSWORD = 'your-local-password'
 ```
 
-## Run the API
+## Run locally
 
-From the project root, run:
+Start the backend from the `backend` folder in one terminal:
 
 ```powershell
+cd backend
 mvn spring-boot:run
 ```
 
-Spring Boot starts the API at `http://localhost:8080`. Hibernate updates the development schema when the application starts. Item data is stored in MySQL and remains after the application stops.
+Start the frontend from a second terminal:
 
-## Create an item
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
-Send a `POST` request to `http://localhost:8080/api/items` with JSON:
+Open the Vite URL shown in the terminal, usually `http://localhost:5173`. The frontend proxies `/api` requests to the Spring Boot API at `http://localhost:9090`.
+
+Set a long random JWT signing secret before starting the backend:
+
+```powershell
+$env:JWT_SECRET = 'replace-with-a-long-random-local-development-secret'
+```
+
+## Sign in and API testing
+
+Open `http://localhost:5173/register` to create an account, then use `http://localhost:5173/login` to sign in. Authenticated workspace URLs are `/overview`, `/products`, and `/inventory`.
+
+For Postman, create `baseUrl` (`http://localhost:9090`) and `token` variables. Register or sign in first:
+
+```http
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{"email":"owner@example.com","password":"StrongPass123!"}
+```
+
+Copy the response `accessToken` into `token`, then add `Authorization: Bearer {{token}}` to inventory requests. The protected endpoints are `GET/POST /api/items`, `PUT /api/items/{id}/quantity`, `GET /api/items/{id}/movements`, `GET/POST /api/sales`, and `GET /api/dashboard`. Each account sees only its own inventory and sales.
+
+## Run checks
+
+From the `backend` folder, run the backend tests:
+
+```powershell
+cd backend
+mvn test
+```
+
+From the `frontend` folder, run the frontend tests and production build:
+
+```powershell
+npm run test:run
+npm run build
+```
+
+## Existing item endpoint
+
+List catalog items with `GET http://localhost:9090/api/items`. The API returns saved items in name order.
+
+Send a `POST` request to `http://localhost:9090/api/items` with JSON:
 
 ```json
 {
   "name": "Sample item",
-  "description": "An item created through the API"
+  "description": "An item created through the API",
+  "quantity": 12,
+  "reorderLevel": 3
 }
 ```
 
-You can send the request with Postman, an IDE HTTP client, or PowerShell. A successful request returns `201 Created` with the new item. A blank name is rejected by request validation. A duplicate name, ignoring case and surrounding spaces, returns `409 Conflict` with an `ITEM_ALREADY_EXISTS` error code.
+A successful request returns `201 Created`. A blank name is rejected by request validation. A duplicate name, ignoring case and surrounding spaces, returns `409 Conflict` with an `ITEM_ALREADY_EXISTS` error code.
 
-## Add flow
+Update an item's stock with `PUT http://localhost:9090/api/items/{id}/quantity` and a non-negative whole number. The API records the difference as a stock movement when the quantity changes:
 
-`ItemController` receives and validates the HTTP request, `ItemServiceImpl` applies the duplicate-name check and business logic, and `ItemRepository` uses Spring Data JPA to access MySQL. The controller returns an `ItemResponse` after the item is saved.
+```json
+{
+  "quantity": 14,
+  "reason": "New delivery"
+}
+```
+
+Get live dashboard data from `GET /api/dashboard`, including catalog and low-stock counts, today's movement count, low-stock products, and recent movements. Get an individual product's full history from `GET /api/items/{id}/movements`.
